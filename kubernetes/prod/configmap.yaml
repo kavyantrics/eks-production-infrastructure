@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+  namespace: prod
+  labels:
+    environment: prod
+data:
+  app.properties: |
+    environment=prod
+    debug=false
+    cache.enabled=true
+    database.pool.size=20
+    metrics.enabled=true
+

@@ -1,0 +1,51 @@
+name: Kubernetes Manifest Validation
+
+on:
+  push:
+    branches: [ main, develop ]
+    paths:
+      - 'kubernetes/**'
+      - '.github/workflows/kubernetes.yml'
+  pull_request:
+    branches: [ main, develop ]
+    paths:
+      - 'kubernetes/**'
+      - '.github/workflows/kubernetes.yml'
+
+jobs:
+  validate-manifests:
+    name: Validate Kubernetes Manifests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup kubectl
+        uses: azure/setup-kubectl@v3
+
+      - name: Validate Dev Manifests
+        run: |
+          for file in kubernetes/dev/*.yaml; do
+            kubectl apply --dry-run=client -f "$file"
+          done
+
+      - name: Validate Staging Manifests
+        run: |
+          for file in kubernetes/staging/*.yaml; do
+            kubectl apply --dry-run=client -f "$file"
+          done
+
+      - name: Validate Prod Manifests
+        run: |
+          for file in kubernetes/prod/*.yaml; do
+            kubectl apply --dry-run=client -f "$file"
+          done
+
+      - name: Check for hardcoded secrets
+        uses: trufflesecurity/trufflehog@main
+        with:
+          path: ./kubernetes
+          base: ${{ github.event.repository.default_branch }}
+          head: HEAD
+

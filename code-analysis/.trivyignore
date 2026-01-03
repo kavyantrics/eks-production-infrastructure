@@ -1,0 +1,11 @@
+# Trivy Ignore File
+# Add CVE IDs to ignore false positives
+
+# Example: Ignore specific CVEs
+# CVE-2021-12345
+# CVE-2021-67890
+
+# Ignore CVEs in specific packages
+# # Accept the risk
+# CVE-2021-XXXXX (package-name)
+

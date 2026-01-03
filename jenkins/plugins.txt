@@ -1,0 +1,50 @@
+# Jenkins Plugins for CI/CD Pipeline
+# Install these plugins via Jenkins Plugin Manager
+
+# Core CI/CD
+workflow-aggregator
+pipeline-stage-view
+build-timeout
+timestamper
+
+# Kubernetes
+kubernetes
+kubernetes-cli
+kubernetes-credentials
+
+# AWS
+aws-credentials
+amazon-ecr
+amazon-ecs
+
+# Code Quality
+sonarqube-scanner
+warnings-ng
+cobertura
+junit
+
+# Security
+trivy
+dependency-check-jenkins-plugin
+owasp-dependency-check
+
+# Git
+git
+github
+github-branch-source
+
+# Docker
+docker-workflow
+docker-plugin
+
+# Notifications
+email-ext
+slack
+telegram-notifications
+
+# Utilities
+ansi-color
+credentials-binding
+config-file-provider
+environment-dashboard
+

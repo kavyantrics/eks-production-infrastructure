@@ -1,0 +1,259 @@
+pipeline {
+    agent any
+    
+    environment {
+        AWS_REGION = 'us-west-2'
+        AWS_ACCOUNT_ID = credentials('aws-account-id')
+        ECR_REGISTRY = "${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
+        ECR_REPOSITORY = "${env.BRANCH_NAME}-app"
+        IMAGE_TAG = "${env.BUILD_NUMBER}-${env.GIT_COMMIT.take(7)}"
+        KUBECONFIG_CREDENTIAL_ID = 'k8s-config'
+        SONAR_TOKEN = credentials('sonar-token')
+        TRIVY_TOKEN = credentials('trivy-token')
+    }
+    
+    options {
+        buildDiscarder(logRotator(numToKeepStr: '10'))
+        timeout(time: 30, unit: 'MINUTES')
+        timestamps()
+        ansiColor('xterm')
+    }
+    
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+                script {
+                    env.GIT_COMMIT = sh(
+                        script: 'git rev-parse HEAD',
+                        returnStdout: true
+                    ).trim()
+                }
+            }
+        }
+        
+        stage('Code Quality Analysis') {
+            parallel {
+                stage('SonarQube Analysis') {
+                    steps {
+                        script {
+                            def scannerHome = tool 'SonarQube Scanner'
+                            withSonarQubeEnv('SonarQube') {
+                                sh """
+                                    ${scannerHome}/bin/sonar-scanner \
+                                    -Dsonar.projectKey=${env.JOB_NAME} \
+                                    -Dsonar.sources=. \
+                                    -Dsonar.host.url=${SONAR_HOST_URL} \
+                                    -Dsonar.login=${SONAR_TOKEN}
+                                """
+                            }
+                        }
+                    }
+                }
+                
+                stage('Static Code Analysis') {
+                    steps {
+                        script {
+                            // Run ESLint, Pylint, or other linters based on project type
+                            sh '''
+                                echo "Running static code analysis..."
+                                # Add your static analysis commands here
+                                # Example: npm run lint, pylint, etc.
+                            '''
+                        }
+                    }
+                }
+            }
+        }
+        
+        stage('Security Scanning') {
+            steps {
+                script {
+                    // Trivy vulnerability scanner
+                    sh '''
+                        docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+                            aquasec/trivy:latest image --exit-code 0 --severity HIGH,CRITICAL \
+                            ${ECR_REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG} || true
+                    '''
+                    
+                    // OWASP Dependency Check
+                    sh '''
+                        echo "Running OWASP dependency check..."
+                        # Add dependency check commands
+                    '''
+                }
+            }
+        }
+        
+        stage('Build Docker Image') {
+            steps {
+                script {
+                    sh '''
+                        docker build -t ${ECR_REPOSITORY}:${IMAGE_TAG} .
+                        docker tag ${ECR_REPOSITORY}:${IMAGE_TAG} ${ECR_REPOSITORY}:latest
+                    '''
+                }
+            }
+        }
+        
+        stage('Push to ECR') {
+            steps {
+                script {
+                    withAWS(credentials: 'aws-credentials', region: "${AWS_REGION}") {
+                        sh '''
+                            aws ecr get-login-password --region ${AWS_REGION} | \
+                            docker login --username AWS --password-stdin ${ECR_REGISTRY}
+                            
+                            docker push ${ECR_REPOSITORY}:${IMAGE_TAG}
+                            docker push ${ECR_REPOSITORY}:latest
+                        '''
+                    }
+                }
+            }
+        }
+        
+        stage('Deploy to Dev') {
+            when {
+                anyOf {
+                    branch 'develop'
+                    branch 'dev'
+                }
+            }
+            steps {
+                script {
+                    withKubeConfig([credentialsId: "${KUBECONFIG_CREDENTIAL_ID}", 
+                                   serverUrl: '', 
+                                   contextName: 'dev-eks-cluster']) {
+                        sh '''
+                            kubectl config use-context dev-eks-cluster
+                            
+                            # Update image in deployment
+                            kubectl set image deployment/sample-app app=${ECR_REPOSITORY}:${IMAGE_TAG} -n dev
+                            
+                            # Wait for rollout
+                            kubectl rollout status deployment/sample-app -n dev --timeout=5m
+                            
+                            # Verify deployment
+                            kubectl get pods -n dev -l app=sample-app
+                        '''
+                    }
+                }
+            }
+        }
+        
+        stage('Deploy to Staging') {
+            when {
+                anyOf {
+                    branch 'staging'
+                    branch 'release/*'
+                }
+            }
+            steps {
+                script {
+                    withKubeConfig([credentialsId: "${KUBECONFIG_CREDENTIAL_ID}", 
+                                   serverUrl: '', 
+                                   contextName: 'staging-eks-cluster']) {
+                        sh '''
+                            kubectl config use-context staging-eks-cluster
+                            
+                            # Update image in deployment
+                            kubectl set image deployment/sample-app app=${ECR_REPOSITORY}:${IMAGE_TAG} -n staging
+                            
+                            # Wait for rollout
+                            kubectl rollout status deployment/sample-app -n staging --timeout=5m
+                            
+                            # Run smoke tests
+                            echo "Running smoke tests..."
+                            # Add your smoke test commands here
+                            
+                            # Verify deployment
+                            kubectl get pods -n staging -l app=sample-app
+                        '''
+                    }
+                }
+            }
+        }
+        
+        stage('Deploy to Production') {
+            when {
+                branch 'main'
+            }
+            steps {
+                script {
+                    // Manual approval for production
+                    input message: 'Deploy to Production?', ok: 'Deploy'
+                    
+                    withKubeConfig([credentialsId: "${KUBECONFIG_CREDENTIAL_ID}", 
+                                   serverUrl: '', 
+                                   contextName: 'prod-eks-cluster']) {
+                        sh '''
+                            kubectl config use-context prod-eks-cluster
+                            
+                            # Update image in deployment
+                            kubectl set image deployment/sample-app app=${ECR_REPOSITORY}:${IMAGE_TAG} -n prod
+                            
+                            # Wait for rollout
+                            kubectl rollout status deployment/sample-app -n prod --timeout=10m
+                            
+                            # Run integration tests
+                            echo "Running integration tests..."
+                            # Add your integration test commands here
+                            
+                            # Verify deployment
+                            kubectl get pods -n prod -l app=sample-app
+                            
+                            # Check service health
+                            kubectl get svc -n prod
+                        '''
+                    }
+                }
+            }
+        }
+    }
+    
+    post {
+        always {
+            // Cleanup
+            sh 'docker system prune -f'
+            
+            // Archive test results
+            archiveArtifacts artifacts: '**/test-results/**/*', allowEmptyArchive: true
+            
+            // Publish test reports
+            publishTestResults testResultsPattern: '**/test-results/**/*.xml'
+        }
+        
+        success {
+            script {
+                if (env.BRANCH_NAME == 'main') {
+                    emailext(
+                        subject: "✅ Deployment Successful: ${env.JOB_NAME} - ${env.BUILD_NUMBER}",
+                        body: "Production deployment completed successfully.\n\nBuild: ${env.BUILD_URL}",
+                        to: "${env.CHANGE_AUTHOR_EMAIL}"
+                    )
+                }
+            }
+        }
+        
+        failure {
+            script {
+                emailext(
+                    subject: "❌ Build Failed: ${env.JOB_NAME} - ${env.BUILD_NUMBER}",
+                    body: "Build failed. Please check: ${env.BUILD_URL}",
+                    to: "${env.CHANGE_AUTHOR_EMAIL}"
+                )
+            }
+        }
+        
+        unstable {
+            script {
+                emailext(
+                    subject: "⚠️ Build Unstable: ${env.JOB_NAME} - ${env.BUILD_NUMBER}",
+                    body: "Build is unstable. Please check: ${env.BUILD_URL}",
+                    to: "${env.CHANGE_AUTHOR_EMAIL}"
+                )
+            }
+        }
+    }
+}
+

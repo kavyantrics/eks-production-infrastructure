@@ -1,0 +1,55 @@
+# Example Terraform variables for Production environment
+# Copy this file to terraform.tfvars and update with your values
+# DO NOT commit terraform.tfvars to version control
+
+environment = "prod"
+aws_region  = "us-west-2"
+vpc_cidr    = "10.2.0.0/16"
+
+kubernetes_version = "1.28"
+
+node_groups = {
+  main = {
+    instance_types = ["t3.large"]
+    min_size       = 3
+    max_size       = 10
+    desired_size   = 3
+    disk_size      = 50
+    capacity_type  = "ON_DEMAND"
+    labels = {
+      environment = "prod"
+      node-type   = "general"
+    }
+    taints = []
+  }
+  spot = {
+    instance_types = ["t3.medium", "t3.large"]
+    min_size       = 0
+    max_size       = 5
+    desired_size   = 2
+    disk_size      = 30
+    capacity_type  = "SPOT"
+    labels = {
+      environment = "prod"
+      node-type   = "spot"
+    }
+    taints = [
+      {
+        key    = "spot"
+        value  = "true"
+        effect = "NO_SCHEDULE"
+      }
+    ]
+  }
+}
+
+enable_cluster_autoscaler = true
+
+enabled_cluster_log_types = ["api", "audit", "authenticator", "controllerManager", "scheduler"]
+
+# Optional: SSH key for node access
+# ssh_key_name = "my-ssh-key"
+
+# Optional: Custom KMS key ID for encryption
+# kms_key_id = "arn:aws:kms:us-west-2:123456789012:key/12345678-1234-1234-1234-123456789012"
+

@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+  namespace: staging
+  labels:
+    environment: staging
+data:
+  app.properties: |
+    environment=staging
+    debug=false
+    cache.enabled=true
+    database.pool.size=10
+

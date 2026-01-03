@@ -1,0 +1,62 @@
+# Terraform
+*.tfstate
+*.tfstate.*
+.terraform/
+.terraform.lock.hcl
+*.tfplan
+*.tfvars.backup
+# Ignore actual tfvars files (but keep .example files)
+terraform/**/terraform.tfvars
+!terraform/**/terraform.tfvars.example
+
+# Kubernetes
+kubeconfig
+*.kubeconfig
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Reports
+reports/
+*.html
+*.json
+trivy-report.*
+dependency-check-report.*
+
+# Secrets
+*.pem
+*.key
+secrets/
+.env
+.env.local
+
+# Build artifacts
+*.zip
+*.tar.gz
+dist/
+build/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyc
+venv/
+env/
+
+# Node
+node_modules/
+npm-debug.log
+yarn-error.log
+
